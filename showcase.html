@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Traffic Optimization</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #1a1a1a; color: white; }
+        .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
+        
+        .header { 
+            text-align: center; 
+            background: #2d3748; 
+            padding: 20px; 
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .controls { 
+            background: #2d3748; 
+            padding: 15px; 
+            border-radius: 10px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+        
+        button {
+            background: #4299e1;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 0 5px;
+        }
+        
+        button:disabled {
+            background: #4a5568;
+            cursor: not-allowed;
+        }
+        
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #4299e1;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .visualization {
+            background: #2d3748;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+        }
+        
+        .intersection {
+            background: #4a5568;
+            height: 400px;
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .road-container {
+            position: absolute;
+        }
+        
+        .road-container.horizontal {
+            width: 100%;
+            height: 80px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        
+        .road-container.vertical {
+            height: 100%;
+            width: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .road-lane {
+            position: absolute;
+            background: #718096;
+            border: 2px solid #a0aec0;
+        }
+        
+        .road-container.horizontal .road-lane:nth-child(1) {
+            width: 100%;
+            height: 35px;
+            top: 0;
+            border-bottom: 1px dashed #a0aec0;
+        }
+        
+        .road-container.horizontal .road-lane:nth-child(2) {
+            width: 100%;
+            height: 35px;
+            bottom: 0;
+            border-top: 1px dashed #a0aec0;
+        }
+        
+        .road-container.vertical .road-lane:nth-child(1) {
+            height: 100%;
+            width: 35px;
+            left: 0;
+            border-right: 1px dashed #a0aec0;
+        }
+        
+        .road-container.vertical .road-lane:nth-child(2) {
+            height: 100%;
+            width: 35px;
+            right: 0;
+            border-left: 1px dashed #a0aec0;
+        }
+        
+        .traffic-light {
+            position: absolute;
+            width: 25px;
+            height: 25px;
+            border-radius: 50%;
+            border: 2px solid white;
+            background: #e53e3e;
+            z-index: 10;
+        }
+        
+        .car {
+            position: absolute;
+            width: 18px;
+            height: 10px;
+            border-radius: 2px;
+            transition: all 3s linear;
+            z-index: 5;
+        }
+        
+        .log {
+            background: #1a202c;
+            padding: 15px;
+            border-radius: 8px;
+            height: 400px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        
+        .log-entry {
+            margin: 8px 0;
+            padding: 5px;
+            border-left: 3px solid #4299e1;
+            padding-left: 10px;
+        }
+        
+        .results {
+            background: #2d3748;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .result-item {
+            background: #4a5568;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .result-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #68d391;
+            margin-top: 5px;
+        }
+        
+        .green-times {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .green-time {
+            background: #38a169;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .green-time-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+        }
+        
+        .phase-indicator {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.7);
+            padding: 5px 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            z-index: 20;
+        }
+        
+        .lane-label {
+            position: absolute;
+            font-size: 10px;
+            color: #a0aec0;
+            z-index: 2;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Traffic Optimization System</h1>
+            <p>Real Results from Mathematical Optimization</p>
+        </div>
+
+        <div class="controls">
+            <button onclick="startOptimization()" id="optimizeBtn">Run Optimization</button>
+            <button onclick="resetSystem()">Reset</button>
+        </div>
+
+        <div class="visualization">
+            <div class="intersection" id="intersection">
+                <!-- Road visualization -->
+            </div>
+            <div class="log" id="log">
+                <div class="log-entry">Ready. Click "Run Optimization"</div>
+            </div>
+        </div>
+
+        <div class="results">
+            <h3>Optimization Results</h3>
+            <div class="results-grid">
+                <div class="result-item">
+                    <div>Performance</div>
+                    <div class="result-value" id="score">--</div>
+                </div>
+                <div class="result-item">
+                    <div>Total Delay</div>
+                    <div class="result-value" id="delay">--</div>
+                </div>
+                <div class="result-item">
+                    <div>Efficiency</div>
+                    <div class="result-value" id="efficiency">--%</div>
+                </div>
+                <div class="result-item">
+                    <div>Improvement</div>
+                    <div class="result-value" id="improvement">--%</div>
+                </div>
+            </div>
+            
+            <div style="margin-top: 20px;">
+                <h3>Optimal Green Times</h3>
+                <div class="green-times">
+                    <div class="green-time">
+                        <div>North</div>
+                        <div class="green-time-value" id="northTime">--s</div>
+                    </div>
+                    <div class="green-time">
+                        <div>East</div>
+                        <div class="green-time-value" id="eastTime">--s</div>
+                    </div>
+                    <div class="green-time">
+                        <div>South</div>
+                        <div class="green-time-value" id="southTime">--s</div>
+                    </div>
+                    <div class="green-time">
+                        <div>West</div>
+                        <div class="green-time-value" id="westTime">--s</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // REAL DATA FROM YOUR TERMINAL OUTPUT
+        const terminalResults = {
+            performance: 57.6,
+            delay: 4.82,
+            efficiency: 91.7,
+            improvement: 0.0,
+            greenTimes: {
+                north: 37,
+                east: 25, 
+                south: 35,
+                west: 23
+            },
+            flows: [30.6, 6.2, 19.6, 5.2, 29.9, 4.8, 18.5, 4.4]
+        };
+
+        const carColors = ['#e53e3e', '#dd6b20', '#d69e2e', '#38a169', '#319795', '#3182ce', '#805ad5', '#d53f8c'];
+
+        let currentStep = 0;
+        let currentPhase = 0;
+        
+        // UPDATED STEPS WITH REAL TERMINAL DATA
+        const steps = [
+            "Starting traffic optimization...",
+            "Creating traffic potential function...",
+            "Phi(1+i) = 1.250+0.750j",
+            "Max Laplace error = 5134.475",
+            "Applying conformal mapping...",
+            "Original: [-1.00-1.00j, 1.00-1.00j, 1.00+1.00j, -1.00+1.00j]",
+            "Mapped: [-0.29-1.32j, 1.35-0.61j, 1.35+0.61j, -0.29+1.32j]",
+            "Building 8D vector system...",
+            "Solving (I-P)x = b...",
+            "North: straight=30.6, right=6.2",
+            "East: straight=19.6, right=5.2", 
+            "South: straight=29.9, right=4.8",
+            "West: straight=18.5, right=4.4",
+            "System stable (spectral radius < 1)",
+            "Optimizing signal timing...",
+            "Calculating optimal phases...",
+            "Phase 1: North-South GREEN (37s), East-West RED",
+            "Phase 2: East-West GREEN (25s), North-South RED",
+            "Evaluating performance...",
+            "Optimization complete! Score: 57.6/100"
+        ];
+
+        // Traffic light phases based on REAL green times
+        const phases = [
+            {
+                name: "North-South Phase",
+                green: ['north', 'south'],
+                red: ['east', 'west'],
+                duration: 37, // REAL time from terminal
+                movingDirections: ['up', 'down']
+            },
+            {
+                name: "East-West Phase", 
+                green: ['east', 'west'],
+                red: ['north', 'south'],
+                duration: 25, // REAL time from terminal
+                movingDirections: ['right', 'left']
+            }
+        ];
+
+        function log(message) {
+            const logDiv = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            entry.textContent = `> ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function createIntersection() {
+            const intersection = document.getElementById('intersection');
+            intersection.innerHTML = '';
+
+            const phaseIndicator = document.createElement('div');
+            phaseIndicator.className = 'phase-indicator';
+            phaseIndicator.id = 'phaseIndicator';
+            phaseIndicator.textContent = 'Phase: --';
+            intersection.appendChild(phaseIndicator);
+
+            const horizontalRoad = document.createElement('div');
+            horizontalRoad.className = 'road-container horizontal';
+            horizontalRoad.innerHTML = `
+                <div class="road-lane"></div>
+                <div class="road-lane"></div>
+                <div class="lane-label" style="top: 15px; left: 10px;">→ East</div>
+                <div class="lane-label" style="bottom: 15px; left: 10px;">← West</div>
+            `;
+            intersection.appendChild(horizontalRoad);
+
+            const verticalRoad = document.createElement('div');
+            verticalRoad.className = 'road-container vertical';
+            verticalRoad.innerHTML = `
+                <div class="road-lane"></div>
+                <div class="road-lane"></div>
+                <div class="lane-label" style="top: 10px; left: 15px;">↓ South</div>
+                <div class="lane-label" style="top: 10px; right: 15px;">↑ North</div>
+            `;
+            intersection.appendChild(verticalRoad);
+
+            const lights = [
+                { id: 'north', x: '50%', y: '30%' },
+                { id: 'east', x: '70%', y: '50%' },
+                { id: 'south', x: '50%', y: '70%' },
+                { id: 'west', x: '30%', y: '50%' }
+            ];
+
+            lights.forEach(light => {
+                const element = document.createElement('div');
+                element.className = 'traffic-light';
+                element.id = light.id + 'Light';
+                element.style.left = light.x;
+                element.style.top = light.y;
+                element.style.transform = 'translate(-50%, -50%)';
+                intersection.appendChild(element);
+            });
+
+            createCars();
+        }
+
+        function createCars() {
+            const intersection = document.getElementById('intersection');
+            
+            const lanePositions = [
+                // Northbound (right lane)
+                { x: '54%', y: '85%', direction: 'up', lane: 'right' },
+                { x: '57%', y: '80%', direction: 'up', lane: 'right' },
+                { x: '54%', y: '75%', direction: 'up', lane: 'right' },
+                
+                // Southbound (left lane)  
+                { x: '46%', y: '15%', direction: 'down', lane: 'left' },
+                { x: '43%', y: '20%', direction: 'down', lane: 'left' },
+                { x: '46%', y: '25%', direction: 'down', lane: 'left' },
+                
+                // Eastbound (top lane)
+                { x: '15%', y: '46%', direction: 'right', lane: 'top' },
+                { x: '20%', y: '43%', direction: 'right', lane: 'top' },
+                { x: '25%', y: '46%', direction: 'right', lane: 'top' },
+                
+                // Westbound (bottom lane)
+                { x: '85%', y: '54%', direction: 'left', lane: 'bottom' },
+                { x: '80%', y: '57%', direction: 'left', lane: 'bottom' },
+                { x: '75%', y: '54%', direction: 'left', lane: 'bottom' }
+            ];
+
+            lanePositions.forEach((pos, i) => {
+                const car = document.createElement('div');
+                car.className = 'car';
+                car.style.background = carColors[i % carColors.length];
+                
+                car.style.left = pos.x;
+                car.style.top = pos.y;
+                car.style.transform = 'translate(-50%, -50%)';
+                
+                car.setAttribute('data-direction', pos.direction);
+                car.setAttribute('data-lane', pos.lane);
+                car.setAttribute('data-moving', 'false');
+                
+                intersection.appendChild(car);
+            });
+        }
+
+        function setTrafficPhase(phaseIndex) {
+            const phase = phases[phaseIndex];
+            const phaseIndicator = document.getElementById('phaseIndicator');
+            phaseIndicator.textContent = `Phase: ${phase.name}`;
+            
+            log(`🚦 ${phase.name} - ${phase.duration}s`);
+            
+            ['north', 'east', 'south', 'west'].forEach(lightId => {
+                const light = document.getElementById(lightId + 'Light');
+                light.style.background = '#e53e3e';
+            });
+            
+            phase.green.forEach(lightId => {
+                const light = document.getElementById(lightId + 'Light');
+                light.style.background = '#38a169';
+            });
+            
+            moveCarsInPhase(phase.movingDirections);
+        }
+
+        function moveCarsInPhase(allowedDirections) {
+            const cars = document.querySelectorAll('.car');
+            let movedCars = 0;
+            
+            cars.forEach((car, i) => {
+                const direction = car.getAttribute('data-direction');
+                
+                if (allowedDirections.includes(direction)) {
+                    let targetX = car.style.left;
+                    let targetY = car.style.top;
+                    const lane = car.getAttribute('data-lane');
+                    
+                    switch(direction) {
+                        case 'up':    
+                            targetY = '15%';
+                            if (lane === 'right') targetX = '54%';
+                            break;
+                        case 'down':  
+                            targetY = '85%';
+                            if (lane === 'left') targetX = '46%';
+                            break;
+                        case 'right': 
+                            targetX = '85%';
+                            if (lane === 'top') targetY = '46%';
+                            break;
+                        case 'left':  
+                            targetX = '15%';
+                            if (lane === 'bottom') targetY = '54%';
+                            break;
+                    }
+                    
+                    setTimeout(() => {
+                        car.style.left = targetX;
+                        car.style.top = targetY;
+                        movedCars++;
+                        
+                        if (movedCars === allowedDirections.length * 3) {
+                            log(`✅ ${allowedDirections.join('-')} traffic cleared`);
+                        }
+                    }, i * 600);
+                }
+            });
+        }
+
+        function runTrafficPhases() {
+            if (currentPhase < phases.length) {
+                setTrafficPhase(currentPhase);
+                
+                setTimeout(() => {
+                    currentPhase++;
+                    if (currentPhase < phases.length) {
+                        runTrafficPhases();
+                    } else {
+                        log("All phases completed safely");
+                        updateResults();
+                    }
+                }, phases[currentPhase].duration * 300);
+            }
+        }
+
+        function animateStep(step) {
+            switch(step) {
+                case 1: 
+                    log("Analyzing 2-lane traffic patterns...");
+                    break;
+                    
+                case 4: 
+                    document.querySelectorAll('.car').forEach(car => {
+                        car.style.transform = 'translate(-50%, -50%) scale(1.1)';
+                        setTimeout(() => {
+                            car.style.transform = 'translate(-50%, -50%) scale(1)';
+                        }, 500);
+                    });
+                    break;
+                    
+                case 8: 
+                    log("Calculating optimal flows...");
+                    break;
+                    
+                case 15: 
+                    log("Starting optimized traffic light sequence...");
+                    runTrafficPhases();
+                    break;
+            }
+        }
+
+        function startOptimization() {
+            const btn = document.getElementById('optimizeBtn');
+            btn.innerHTML = '<span class="loading"></span> Running...';
+            btn.disabled = true;
+            
+            currentStep = 0;
+            currentPhase = 0;
+            document.getElementById('log').innerHTML = '';
+            
+            processNextStep();
+        }
+
+        function processNextStep() {
+            if (currentStep < steps.length) {
+                log(steps[currentStep]);
+                animateStep(currentStep);
+                
+                currentStep++;
+                if (currentStep !== 16) {
+                    setTimeout(processNextStep, 1200);
+                }
+            } else {
+                const btn = document.getElementById('optimizeBtn');
+                btn.innerHTML = 'Run Optimization';
+                btn.disabled = false;
+            }
+        }
+
+        function updateResults() {
+            // USING REAL TERMINAL DATA
+            document.getElementById('score').textContent = terminalResults.performance;
+            document.getElementById('delay').textContent = terminalResults.delay;
+            document.getElementById('efficiency').textContent = terminalResults.efficiency + '%';
+            document.getElementById('improvement').textContent = '+' + terminalResults.improvement + '%';
+            
+            document.getElementById('northTime').textContent = terminalResults.greenTimes.north + 's';
+            document.getElementById('eastTime').textContent = terminalResults.greenTimes.east + 's';
+            document.getElementById('southTime').textContent = terminalResults.greenTimes.south + 's';
+            document.getElementById('westTime').textContent = terminalResults.greenTimes.west + 's';
+            
+            if (currentStep < steps.length) {
+                setTimeout(processNextStep, 1000);
+            }
+        }
+
+        function resetSystem() {
+            currentStep = 0;
+            currentPhase = 0;
+            document.getElementById('log').innerHTML = '<div class="log-entry">System reset</div>';
+            
+            document.getElementById('score').textContent = '--';
+            document.getElementById('delay').textContent = '--';
+            document.getElementById('efficiency').textContent = '--%';
+            document.getElementById('improvement').textContent = '--%';
+            
+            document.getElementById('northTime').textContent = '--s';
+            document.getElementById('eastTime').textContent = '--s';
+            document.getElementById('southTime').textContent = '--s';
+            document.getElementById('westTime').textContent = '--s';
+            
+            createIntersection();
+        }
+
+        document.addEventListener('DOMContentLoaded', function() {
+            createIntersection();
+        });
+    </script>
+</body>
+</html>
